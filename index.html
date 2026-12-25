@@ -51,8 +51,8 @@ function build(){
   }
   draw();
 }
-function setup(xs){
-  start=Array(N*N).fill(null);xs.forEach(i=>start[i]={t:'x',a:false});
+function setup(xs,hs=[]){
+  start=Array(N*N).fill(null);xs.forEach(i=>start[i]={t:'x',a:false});hs.forEach(i=>start[i]={t:'h',a:false});
   cells=start.slice();hist=[];snap=null;last=null;build();
 }
 function save(){hist.push({cells:cells.slice(),snap})}
@@ -123,16 +123,20 @@ function parse(im){
   };
   const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
   for(let n=5;n<=14;n++){
-    const p=1117/n,cl=[],r=[],x=[];let ok=true;
+    const p=1117/n,cl=[],r=[],x=[],h=[];let ok=true;
     for(let i=0;i<n*n;i++){
-      const cx=33.5+(i%n+.5)*p,cy=814.5+(Math.floor(i/n)+.5)*p,o=p*.36;
-      const q=[px(cx-o,cy),px(cx+o,cy),px(cx,cy-o),px(cx,cy+o)];
+      const cx=33.5+(i%n+.5)*p,cy=814.5+(Math.floor(i/n)+.5)*p,o=p*.39;
+      // 햄스터 그림이 닿지 않는 네 모서리에서 칸 색을 읽는다
+      const q=[px(cx-o,cy-o),px(cx+o,cy-o),px(cx-o,cy+o),px(cx+o,cy+o)];
       if(q.some(v=>dist(v,q[0])>18)||Math.min(...q[0])>235){ok=false;break}
       let k=cl.findIndex(v=>dist(v,q[0])<18);
       if(k<0){k=cl.length;cl.push(q[0])}
-      r.push(k);if(Math.min(...px(cx,cy))>235)x.push(i);
+      r.push(k);
+      // X는 중심 바로 아래가 칸 색, 햄스터는 그림으로 덮여 있다
+      if(dist(px(cx,cy+p*.2),q[0])>18)h.push(i);
+      else if(Math.min(...px(cx,cy))>235)x.push(i);
     }
-    if(ok&&cl.length===n)return{n,r,x,c:cl.map(v=>`rgb(${v.map(Math.round).join(',')})`)};
+    if(ok&&cl.length===n)return{n,r,x,h,c:cl.map(v=>`rgb(${v.map(Math.round).join(',')})`)};
   }
   return null;
 }
@@ -141,7 +145,7 @@ function load(blob){
   im.onload=()=>{
     const r=parse(im);URL.revokeObjectURL(u);
     if(!r)return say('판을 못 읽었어요. 자르지 않은 게임 스샷인지 확인해주세요.',true);
-    N=r.n;reg=r.r;col=r.c;setup(r.x);
+    N=r.n;reg=r.r;col=r.c;setup(r.x,r.h);
   };
   im.onerror=()=>{URL.revokeObjectURL(u);say('이미지를 열 수 없어요.',true)};
   im.src=u;
