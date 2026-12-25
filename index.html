@@ -12,10 +12,11 @@ body{margin:0 auto;max-width:560px;padding:calc(12px + env(safe-area-inset-top))
 #paste{background:#7a4a24;color:#fff;border-color:#7a4a24}
 #msg{min-height:24px;margin:10px 0;font-size:15px}
 #msg.err{color:#b32222}
-#grid{display:grid;gap:3px;user-select:none;-webkit-user-select:none}
-#grid button{aspect-ratio:1;min-width:0;width:100%;padding:0;border:0;border-radius:5px;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;line-height:1;color:#fff;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#grid{touch-action:none;-webkit-touch-callout:none;display:grid;gap:3px;user-select:none;-webkit-user-select:none}
+#grid button{aspect-ratio:1;min-width:0;width:100%;padding:0;border:0;border-radius:5px;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;line-height:1;color:#fff;touch-action:none;-webkit-tap-highlight-color:transparent}
 #grid button.as{color:#222}
 #grid button.bad{outline:3px solid #e02020;outline-offset:-3px}
+#grid button *{pointer-events:none}
 .ham{width:80%;height:80%;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;font-size:20px}
 .as .ham{background:#222}
 .dot{width:7px;height:7px;border-radius:50%;background:#fff}
@@ -36,7 +37,7 @@ body{margin:0 auto;max-width:560px;padding:calc(12px + env(safe-area-inset-top))
 </div>
 <div id="ver" style="margin-top:10px;text-align:center;font-size:12px;opacity:.6"></div>
 <script>
-const $=id=>document.getElementById(id),KEY='hamdoku',VER='v3';
+const $=id=>document.getElementById(id),KEY='hamdoku',VER='v4';
 const pal={G:'#6DBF77',O:'#F3AB5A',A:'#ACA7A0',B:'#7184D6',P:'#E57EC5',R:'#F3998B',Y:'#EFCB5F',S:'#87C7E8',V:'#B088E0',K:'#EEACC5'};
 let N=10,col=pal,reg=[...'GGOOGGGGGGGAAOOBBBGGGGAAOBBGGGGGGPBBBRRGGGGPYYBSRGVVGPPYBSSGVGGPYYYSGGVVGPGGGGGGVGGGGKKKGGVVGGGKKKKK'];
 let cells,start,hist=[],snap=null,last=null,btns=[];
@@ -47,7 +48,7 @@ function build(){
   g.replaceChildren();btns=[];
   for(let i=0;i<N*N;i++){
     const b=document.createElement('button');
-    b.style.background=col[reg[i]];b.onclick=()=>tap(i);
+    b.style.background=col[reg[i]];b.onclick=()=>{if(!moved)tap(i)};
     g.appendChild(b);btns.push(b);
   }
   draw();
@@ -68,6 +69,37 @@ function tap(i){
   }
   draw();
 }
+// 드래그: 빈칸에서 시작하면 X를 이어 치고, X에서 시작하면 X를 이어 지운다
+let drag=null,moved=false;
+function cellAt(x,y){
+  const b=$('grid').getBoundingClientRect(),u=(x-b.left)/b.width*N,v=(y-b.top)/b.height*N,c=Math.floor(u),w=Math.floor(v);
+  if(c<0||w<0||c>=N||w>=N)return -1;
+  // 칸 가장자리는 무시해서 대각선으로 그을 때 옆 칸이 안 찍히게 한다
+  return Math.max(Math.abs(u-c-.5),Math.abs(v-w-.5))>.36?-1:w*N+c;
+}
+function paint(i){
+  const v=cells[i];
+  if(drag.erase){if(v&&v.t==='x')cells[i]=null}
+  else if(!v)cells[i]={t:'x',a:!!snap};
+}
+$('grid').addEventListener('pointerdown',e=>{
+  if(!e.isPrimary)return;
+  moved=false;const i=btns.indexOf(e.target.closest('button'));
+  drag=i<0?null:{id:e.pointerId,i,x:e.clientX,y:e.clientY,erase:!!cells[i]&&cells[i].t==='x'};
+});
+$('grid').addEventListener('pointermove',e=>{
+  if(!drag||e.pointerId!==drag.id)return;
+  const dx=e.clientX-drag.x,dy=e.clientY-drag.y,n=Math.max(1,Math.ceil(Math.hypot(dx,dy)/3)),path=[];
+  for(let k=1;k<=n;k++){const j=cellAt(drag.x+dx*k/n,drag.y+dy*k/n);if(j>=0)path.push(j)}
+  if(!moved){
+    if(!path.some(j=>j!==drag.i))return;
+    moved=true;last=null;save();paint(drag.i);
+  }
+  drag.x=e.clientX;drag.y=e.clientY;path.forEach(paint);draw();
+});
+// 드래그를 브라우저가 스크롤로 처리하면 바로 다음 터치가 씹히므로 막는다
+$('grid').addEventListener('touchmove',e=>{if(e.cancelable)e.preventDefault()},{passive:false});
+['pointerup','pointercancel'].forEach(t=>addEventListener(t,e=>{if(drag&&e.pointerId===drag.id)drag=null}));
 function hits(i,j){
   const r=Math.floor(i/N),c=i%N,s=Math.floor(j/N),d=j%N;
   return i!==j&&(r===s||c===d||reg[i]===reg[j]||(Math.abs(r-s)<2&&Math.abs(c-d)<2));
