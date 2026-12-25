@@ -34,8 +34,9 @@ body{margin:0 auto;max-width:560px;padding:calc(12px + env(safe-area-inset-top))
 <button id="undo">되돌리기</button>
 <button id="reset" style="grid-column:1/-1"></button>
 </div>
+<div id="ver" style="margin-top:10px;text-align:center;font-size:12px;opacity:.6"></div>
 <script>
-const $=id=>document.getElementById(id),KEY='hamdoku';
+const $=id=>document.getElementById(id),KEY='hamdoku',VER='v3';
 const pal={G:'#6DBF77',O:'#F3AB5A',A:'#ACA7A0',B:'#7184D6',P:'#E57EC5',R:'#F3998B',Y:'#EFCB5F',S:'#87C7E8',V:'#B088E0',K:'#EEACC5'};
 let N=10,col=pal,reg=[...'GGOOGGGGGGGAAOOBBBGGGGAAOBBGGGGGGPBBBRRGGGGPYYBSRGVVGPPYBSSGVGGPYYYSGGVVGPGGGGGGVGGGGKKKGGVVGGGKKKKK'];
 let cells,start,hist=[],snap=null,last=null,btns=[];
@@ -128,13 +129,16 @@ function parse(im){
       const cx=33.5+(i%n+.5)*p,cy=814.5+(Math.floor(i/n)+.5)*p,o=p*.39;
       // 햄스터 그림이 닿지 않는 네 모서리에서 칸 색을 읽는다
       const q=[px(cx-o,cy-o),px(cx+o,cy-o),px(cx-o,cy+o),px(cx+o,cy+o)];
-      if(q.some(v=>dist(v,q[0])>18)||Math.min(...q[0])>235){ok=false;break}
-      let k=cl.findIndex(v=>dist(v,q[0])<18);
-      if(k<0){k=cl.length;cl.push(q[0])}
+      // 네 모서리 중 세 곳 이상이 같은 색이면 칸 색으로 본다
+      const bg=q.find(a=>q.filter(b=>dist(a,b)<18).length>2);
+      if(!bg||Math.min(...bg)>235){ok=false;break}
+      let k=cl.findIndex(v=>dist(v,bg)<18);
+      if(k<0){k=cl.length;cl.push(bg)}
       r.push(k);
-      // X는 중심 바로 아래가 칸 색, 햄스터는 그림으로 덮여 있다
-      if(dist(px(cx,cy+p*.2),q[0])>18)h.push(i);
-      else if(Math.min(...px(cx,cy))>235)x.push(i);
+      // 중심 상하좌우가 X는 칸 색 그대로, 햄스터는 그림으로 덮여 있다
+      const e=p*.27,m=[px(cx-e,cy),px(cx+e,cy),px(cx,cy-e),px(cx,cy+e)];
+      if(m.filter(v=>dist(v,bg)>30).length>2)h.push(i);
+      else if(dist(px(cx,cy),bg)>30)x.push(i); // 흰 X, 빨간 X 모두
     }
     if(ok&&cl.length===n)return{n,r,x,h,c:cl.map(v=>`rgb(${v.map(Math.round).join(',')})`)};
   }
@@ -144,7 +148,7 @@ function load(blob){
   const u=URL.createObjectURL(blob),im=new Image();
   im.onload=()=>{
     const r=parse(im);URL.revokeObjectURL(u);
-    if(!r)return say('판을 못 읽었어요. 자르지 않은 게임 스샷인지 확인해주세요.',true);
+    if(!r)return say(`판을 못 읽었어요. 자르지 않은 게임 스샷인지 확인해주세요. (${VER}, ${im.naturalWidth}×${im.naturalHeight})`,true);
     N=r.n;reg=r.r;col=r.c;setup(r.x,r.h);
   };
   im.onerror=()=>{URL.revokeObjectURL(u);say('이미지를 열 수 없어요.',true)};
@@ -162,6 +166,7 @@ $('paste').onclick=async()=>{
 $('pick').onclick=()=>$('file').click();
 $('file').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)load(f)};
 
+$('ver').textContent=VER;
 let old=null;
 try{old=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(old&&old.cells&&old.cells.length===old.N**2){({N,col,reg,cells,start,snap}=old);build()}
