@@ -17,6 +17,7 @@ body{margin:0 auto;max-width:560px;padding:calc(12px + env(safe-area-inset-top))
 #grid button.as{color:#222}
 #grid button.bad{outline:3px solid #e02020;outline-offset:-3px}
 #grid button *{pointer-events:none}
+#grid button.wrong{background:#fff!important;color:#e02020;outline:4px solid #e02020;outline-offset:-4px}
 .ham{width:80%;height:80%;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;font-size:20px}
 .as .ham{background:#222}
 .dot{width:7px;height:7px;border-radius:50%;background:#fff}
@@ -33,14 +34,15 @@ body{margin:0 auto;max-width:560px;padding:calc(12px + env(safe-area-inset-top))
 <div class="bar" style="margin-top:12px">
 <button id="assume"></button>
 <button id="undo">되돌리기</button>
-<button id="reset" style="grid-column:1/-1"></button>
+<button id="check">검증</button>
+<button id="reset"></button>
 </div>
 <div id="ver" style="margin-top:10px;text-align:center;font-size:12px;opacity:.6"></div>
 <script>
-const $=id=>document.getElementById(id),KEY='hamdoku',VER='v4';
+const $=id=>document.getElementById(id),KEY='hamdoku',VER='v5';
 const pal={G:'#6DBF77',O:'#F3AB5A',A:'#ACA7A0',B:'#7184D6',P:'#E57EC5',R:'#F3998B',Y:'#EFCB5F',S:'#87C7E8',V:'#B088E0',K:'#EEACC5'};
 let N=10,col=pal,reg=[...'GGOOGGGGGGGAAOOBBBGGGGAAOBBGGGGGGPBBBRRGGGGPYYBSRGVVGPPYBSSGVGGPYYYSGGVVGPGGGGGGVGGGGKKKGGVVGGGKKKKK'];
-let cells,start,hist=[],snap=null,last=null,btns=[];
+let cells,start,hist=[],snap=null,last=null,btns=[],wrong=new Set();
 
 function store(){try{localStorage.setItem(KEY,JSON.stringify({N,col,reg,cells,start,snap}))}catch(e){}}
 function build(){
@@ -55,9 +57,9 @@ function build(){
 }
 function setup(xs,hs=[]){
   start=Array(N*N).fill(null);xs.forEach(i=>start[i]={t:'x',a:false});hs.forEach(i=>start[i]={t:'h',a:false});
-  cells=start.slice();hist=[];snap=null;last=null;build();
+  cells=start.slice();hist=[];snap=null;last=null;wrong.clear();build();
 }
-function save(){hist.push({cells:cells.slice(),snap})}
+function save(){wrong.clear();hist.push({cells:cells.slice(),snap})}
 function tap(i){
   const now=Date.now();
   if(last&&last.i===i&&now-last.time<320){
@@ -119,14 +121,14 @@ function draw(){
   new Set(reg).forEach(g=>check('색깔 구역',all.filter(i=>reg[i]===g)));
   btns.forEach((b,i)=>{
     const v=cells[i];b.textContent='';let state='빈칸';
-    b.className=(v&&v.a?'as ':'')+(bad.has(i)?'bad':'');
+    b.className=(v&&v.a?'as ':'')+(bad.has(i)?'bad ':'')+(wrong.has(i)?'wrong':'');
     if(v&&v.t==='x'){b.textContent='✕';state='X'}
     else if(v||blocked[i]){
       const s=document.createElement('span');
       s.className=v?'ham':'dot';if(v)s.textContent='🐹';
       state=v?'햄스터':'자동 제외';b.appendChild(s);
     }
-    b.setAttribute('aria-label',`${Math.floor(i/N)+1}행 ${i%N+1}열 ${state}`);
+    b.setAttribute('aria-label',`${Math.floor(i/N)+1}행 ${i%N+1}열 ${state}${wrong.has(i)?' 틀림':''}`);
   });
   let t=`햄스터 ${hs.length}/${N}`;
   if(clash)t+=' · 햄스터끼리 충돌';
@@ -140,9 +142,50 @@ function draw(){
 }
 function say(t,err){$('msg').textContent=t;$('msg').className=err?'err':''}
 
+// 색 구역만으로 정답을 구한다. 정답이 하나로 정해지지 않으면 null
+function solve(){
+  const all=[...Array(N*N).keys()],units=[];
+  for(let k=0;k<N;k++)units.push(all.filter(i=>Math.floor(i/N)===k),all.filter(i=>i%N===k));
+  new Set(reg).forEach(g=>units.push(all.filter(i=>reg[i]===g)));
+  if(units.length!==N*3)return null;
+  const near=all.map(i=>all.filter(j=>hits(i,j))),off=new Uint8Array(N*N),pick=new Set(),found=[];
+  let steps=0;
+  // 남은 후보가 가장 적은 행·열·구역부터 채운다
+  const go=()=>{
+    if(found.length>1||++steps>50000)return;
+    if(pick.size===N){found.push(new Set(pick));return}
+    let best=null;
+    for(const u of units){
+      if(u.some(i=>pick.has(i)))continue;
+      const c=u.filter(i=>!off[i]);
+      if(!best||c.length<best.length)best=c;
+      if(!c.length)return;
+    }
+    for(const i of best){
+      pick.add(i);near[i].forEach(j=>off[j]++);
+      go();
+      pick.delete(i);near[i].forEach(j=>off[j]--);
+    }
+  };
+  go();
+  return found.length===1&&steps<=50000?found[0]:null;
+}
+$('check').onclick=()=>{
+  const ans=solve();last=null;wrong.clear();
+  if(!ans){draw();return say('검증할 수 없는 판이에요. 스샷을 다시 넣어주세요.',true)}
+  let x=0,h=0;
+  cells.forEach((v,i)=>{
+    if(v&&v.t==='x'&&ans.has(i)){wrong.add(i);x++}
+    if(v&&v.t==='h'&&!ans.has(i)){wrong.add(i);h++}
+  });
+  draw();
+  const t=[];if(x)t.push(`잘못 친 X ${x}개`);if(h)t.push(`잘못 놓은 햄스터 ${h}마리`);
+  say(t.length?t.join(' · '):cells.some(Boolean)?'지금까지 모두 맞아요.':'아직 표시한 칸이 없어요.',t.length>0);
+};
+
 $('assume').onclick=()=>{save();if(snap){cells=snap.slice();snap=null}else snap=cells.slice();last=null;draw()};
 $('reset').onclick=()=>{save();if(snap){cells=cells.map(v=>v?{t:v.t,a:false}:null);snap=null}else cells=start.slice();last=null;draw()};
-$('undo').onclick=()=>{const h=hist.pop();if(h){cells=h.cells;snap=h.snap}last=null;draw()};
+$('undo').onclick=()=>{wrong.clear();const h=hist.pop();if(h){cells=h.cells;snap=h.snap}last=null;draw()};
 
 function parse(im){
   const W=1186,H=Math.round(W*im.naturalHeight/im.naturalWidth);
