@@ -13,13 +13,14 @@ body{margin:0 auto;max-width:560px;padding:calc(12px + env(safe-area-inset-top))
 #msg{min-height:24px;margin:10px 0;font-size:15px}
 #msg.err{color:#b32222}
 #grid{touch-action:none;-webkit-touch-callout:none;display:grid;gap:3px;user-select:none;-webkit-user-select:none}
-#grid button{aspect-ratio:1;min-width:0;width:100%;padding:0;border:0;border-radius:5px;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;line-height:1;color:#fff;touch-action:none;-webkit-tap-highlight-color:transparent}
+#grid button{position:relative;aspect-ratio:1;min-width:0;width:100%;padding:0;border:0;border-radius:5px;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;line-height:1;color:#fff;touch-action:none;-webkit-tap-highlight-color:transparent}
 #grid button.as{color:#222}
 #grid button.bad{outline:3px solid #e02020;outline-offset:-3px}
 #grid button *{pointer-events:none}
 #grid button.wrong{background:#fff!important;color:#e02020;outline:4px solid #e02020;outline-offset:-4px}
 .ham{width:80%;height:80%;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;font-size:20px}
 .as .ham{background:#222}
+.ord{position:absolute;top:0;right:0;min-width:16px;height:16px;padding:0 2px;border-radius:8px;background:#fff;color:#222;border:1px solid #222;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;line-height:1}
 .dot{width:7px;height:7px;border-radius:50%;background:#fff}
 </style>
 </head>
@@ -39,7 +40,7 @@ body{margin:0 auto;max-width:560px;padding:calc(12px + env(safe-area-inset-top))
 </div>
 <div id="ver" style="margin-top:10px;text-align:center;font-size:12px;opacity:.6"></div>
 <script>
-const $=id=>document.getElementById(id),KEY='hamdoku',VER='v5';
+const $=id=>document.getElementById(id),KEY='hamdoku',VER='v6';
 const pal={G:'#6DBF77',O:'#F3AB5A',A:'#ACA7A0',B:'#7184D6',P:'#E57EC5',R:'#F3998B',Y:'#EFCB5F',S:'#87C7E8',V:'#B088E0',K:'#EEACC5'};
 let N=10,col=pal,reg=[...'GGOOGGGGGGGAAOOBBBGGGGAAOBBGGGGGGPBBBRRGGGGPYYBSRGVVGPPYBSSGVGGPYYYSGGVVGPGGGGGGVGGGGKKKGGVVGGGKKKKK'];
 let cells,start,hist=[],snap=null,last=null,btns=[],wrong=new Set();
@@ -63,7 +64,10 @@ function save(){wrong.clear();hist.push({cells:cells.slice(),snap})}
 function tap(i){
   const now=Date.now();
   if(last&&last.i===i&&now-last.time<320){
-    cells=last.before.slice();cells[i]={t:'h',a:!!snap};last=null;
+    cells=last.before.slice();
+    // 가정 중에 놓은 햄스터는 놓은 순서(s)를 기억한다. 이미 있던 햄스터는 그대로 둔다
+    if(!cells[i]||cells[i].t!=='h')cells[i]=snap?{t:'h',a:true,s:Math.max(0,...cells.map(v=>v&&v.s||0))+1}:{t:'h',a:false};
+    last=null;
   }else{
     const before=cells.slice();save();
     cells[i]=cells[i]?null:{t:'x',a:!!snap};
@@ -119,6 +123,7 @@ function draw(){
     check(`${k+1}열`,all.filter(i=>i%N===k));
   }
   new Set(reg).forEach(g=>check('색깔 구역',all.filter(i=>reg[i]===g)));
+  const order=hs.filter(i=>cells[i].a&&cells[i].s).sort((a,b)=>cells[a].s-cells[b].s);
   btns.forEach((b,i)=>{
     const v=cells[i];b.textContent='';let state='빈칸';
     b.className=(v&&v.a?'as ':'')+(bad.has(i)?'bad ':'')+(wrong.has(i)?'wrong':'');
@@ -127,6 +132,8 @@ function draw(){
       const s=document.createElement('span');
       s.className=v?'ham':'dot';if(v)s.textContent='🐹';
       state=v?'햄스터':'자동 제외';b.appendChild(s);
+      const n=order.indexOf(i)+1;
+      if(n){const o=document.createElement('span');o.className='ord';o.textContent=n;b.appendChild(o);state+=` 가정 ${n}번째`}
     }
     b.setAttribute('aria-label',`${Math.floor(i/N)+1}행 ${i%N+1}열 ${state}${wrong.has(i)?' 틀림':''}`);
   });
